@@ -56,7 +56,9 @@ test("homepage CTA opens the inquiry", async ({ page }, testInfo) => {
     .click();
   await expect(page).toHaveURL(/\/inquire$/, { timeout: 15000 });
   await settled(page);
-  await expect(page.getByLabel("Event date")).toBeVisible();
+  // The inquiry opens on Your Details, where the SMS opt-in lives.
+  await expect(page.getByLabel("Mobile phone", { exact: true })).toBeVisible();
+  await expect(page.locator("#smsConsent")).not.toBeChecked();
 });
 
 test("navigation menu and page widths", async ({ page }, testInfo) => {
@@ -116,10 +118,15 @@ test("palette studio carries into the inquiry", async ({ page }) => {
   await page.getByRole("link", { name: "Use this palette" }).click();
   await expect(page).toHaveURL(/\/inquire\?/, { timeout: 15000 });
   await settled(page);
+  await expect(page.locator(".planner-board strong")).toHaveText("Soft Bloom");
+  await page.getByLabel("First name", { exact: true }).fill("Demo");
+  await page.getByLabel("Last name", { exact: true }).fill("Inquiry");
+  await page.getByLabel("Email", { exact: true }).fill("demo@example.com");
+  await page.getByLabel("Mobile phone", { exact: true }).fill("6155550100");
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(page.getByLabel("What are we celebrating?")).toHaveValue(
     "Shower",
   );
-  await expect(page.locator(".planner-board strong")).toHaveText("Soft Bloom");
 });
 
 test("service and story pages link into the inquiry", async ({ page }) => {
