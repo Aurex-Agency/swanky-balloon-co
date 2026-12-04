@@ -41,18 +41,14 @@ export default function Terms() {
           offers, seasonal balloon decor announcements and service promotions.
         </p>
         <p>
-          <strong>How you opt in:</strong> by selecting the informational SMS
-          checkbox, the marketing SMS checkbox, or both on our{" "}
-          <TransitionLink href="/inquire">inquiry form</TransitionLink> and
-          providing your mobile number in step 4, Your Details, then selecting
-          Send My Inquiry. See the{" "}
-          <a href="/inquire#text-message-choices">
-            text message choices and disclosures
-          </a>
-          . Both checkboxes are optional and unchecked by default. You can
-          submit an inquiry with neither selected. Informational SMS consent
-          does not grant marketing SMS consent, and marketing SMS consent does
-          not grant informational SMS consent.
+          <strong>How you opt in:</strong> on the first step of our{" "}
+          <TransitionLink href="/inquire">inquiry form</TransitionLink>, Your
+          Details, enter your mobile number and check “Text me about my inquiry”
+          for informational texts, “Send me offers and inspiration” for
+          marketing texts, or both. Both checkboxes are optional and unchecked
+          by default, and you can send an inquiry with neither checked.
+          Informational SMS consent does not grant marketing SMS consent, and
+          marketing SMS consent does not grant informational SMS consent.
         </p>
         <ul>
           <li>

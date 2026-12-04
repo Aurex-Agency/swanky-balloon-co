@@ -486,7 +486,7 @@ export const mockLeads: MockLead[] = [
 // disclosure is shown beside the optional SMS checkbox on the inquiry form and saved
 // with each opt-in, so a change here needs a new version date.
 export const legal = {
-  updated: "November 24, 2026",
+  updated: "December 4, 2026",
   smsProgram: "Swanky Balloon Co. Updates & Offers",
   marketingSmsDisclosureVersion: "2026-10-27",
   marketingSmsDisclosure:

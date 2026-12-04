@@ -1040,6 +1040,29 @@ legend {
 .service-choices legend {
   grid-column: 1 / -1;
 }
+/* SMS opt-in: two optional boxes, their note and policy links, kept together. */
+.sms-choices {
+  display: grid;
+  gap: 10px;
+}
+.sms-choices .form-note,
+.sms-links {
+  margin: 0;
+}
+.sms-links {
+  font-size: var(--fs-small);
+}
+.sms-links a {
+  color: var(--olive);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.summary-edits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
 .service-choices label,
 .budget-options label,
 .consent {
@@ -1216,13 +1239,6 @@ legend {
 }
 .confirmation-board h2 {
   font-size: 1.8rem;
-}
-
-.sms-overview {
-  margin-top: var(--space-2xl, 4rem);
-  padding-top: 2rem;
-  border-top: 1px solid currentColor;
-  scroll-margin-top: 7rem;
 }
 
 /* Prose (privacy) */

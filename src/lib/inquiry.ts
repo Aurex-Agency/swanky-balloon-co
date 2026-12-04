@@ -15,6 +15,8 @@ export function todayInNashville() {
     day: "2-digit",
   }).format(new Date());
 }
+/** Texting is chosen only with the SMS checkboxes, never as a contact method. */
+export const contactMethods = ["Email", "Phone call"];
 const short = z
   .string()
   .trim()
@@ -34,101 +36,90 @@ const date = z
     (value) => value >= todayInNashville(),
     "Please choose today or a future date.",
   );
-export const inquirySchema = z
-  .object({
-    eventType: choice(eventTypes, "Choose an event type."),
-    eventDate: date,
-    eventTime: z
-      .string()
-      .regex(/^$|^([01]\d|2[0-3]):[0-5]\d$/, "Choose a valid time."),
-    guestCount: z
-      .string()
-      .refine(
-        (v) => v === "" || (/^\d{1,6}$/.test(v) && Number(v) > 0),
-        "Enter a positive number of guests.",
+export const inquirySchema = z.object({
+  eventType: choice(eventTypes, "Choose an event type."),
+  eventDate: date,
+  eventTime: z
+    .string()
+    .regex(/^$|^([01]\d|2[0-3]):[0-5]\d$/, "Choose a valid time."),
+  guestCount: z
+    .string()
+    .refine(
+      (v) => v === "" || (/^\d{1,6}$/.test(v) && Number(v) > 0),
+      "Enter a positive number of guests.",
+    ),
+  venueName: short,
+  venueCity: short.min(2, "Tell us the venue city."),
+  environment: choice(
+    ["Indoor", "Outdoor", "Unsure"],
+    "Choose indoor, outdoor or unsure.",
+  ),
+  theme: z.string().trim().max(1000),
+  vibe: choice(
+    vibes.map((v) => v.name),
+    "Choose a vibe.",
+  ),
+  colors: z
+    .array(
+      choice(
+        swatches.map((s) => s.hex),
+        "Choose a listed color.",
       ),
-    venueName: short,
-    venueCity: short.min(2, "Tell us the venue city."),
-    environment: choice(
-      ["Indoor", "Outdoor", "Unsure"],
-      "Choose indoor, outdoor or unsure.",
-    ),
-    theme: z.string().trim().max(1000),
-    vibe: choice(
-      vibes.map((v) => v.name),
-      "Choose a vibe.",
-    ),
-    colors: z
-      .array(
-        choice(
-          swatches.map((s) => s.hex),
-          "Choose a listed color.",
-        ),
-      )
-      .max(3)
-      .refine((v) => new Set(v).size === v.length, "Choose different colors."),
-    serviceInterests: z
-      .array(
-        choice(
-          services.map((s) => s.title),
-          "Choose a listed service.",
-        ),
-      )
-      .min(1, "Select at least one service.")
-      .max(4),
-    inspirationLink: z
-      .string()
-      .trim()
-      .max(2000)
-      .refine(
-        (v) =>
-          v === "" || (/^https?:\/\//.test(v) && z.url().safeParse(v).success),
-        "Use a full http:// or https:// link.",
+    )
+    .max(3)
+    .refine((v) => new Set(v).size === v.length, "Choose different colors."),
+  serviceInterests: z
+    .array(
+      choice(
+        services.map((s) => s.title),
+        "Choose a listed service.",
       ),
-    notes: z.string().trim().max(3000),
-    budgetRange: choice(
-      budgetRanges,
-      "Choose a budget range or “I’m not sure yet.”",
+    )
+    .min(1, "Select at least one service.")
+    .max(4),
+  inspirationLink: z
+    .string()
+    .trim()
+    .max(2000)
+    .refine(
+      (v) =>
+        v === "" || (/^https?:\/\//.test(v) && z.url().safeParse(v).success),
+      "Use a full http:// or https:// link.",
     ),
-    firstName: short.min(1, "Enter your first name."),
-    lastName: short.min(1, "Enter your last name."),
-    email: z.email("Enter a valid email address.").max(254),
-    phone: z
-      .string()
-      .trim()
-      .regex(/^[+()\d\s.-]+$/, "Enter a valid phone number.")
-      .refine((v) => {
-        const n = v.replace(/\D/g, "").length;
-        return n >= 7 && n <= 15;
-      }, "Enter a valid phone number."),
-    preferredContact: choice(
-      ["Email", "Phone call", "Text message"],
-      "Choose a contact method.",
-    ),
-    leadSource: short,
-    consent: z.literal(true, {
-      error: "Please agree so we can respond to your inquiry.",
-    }),
-    // Optional and unchecked by default: texting needs its own consent (A2P 10DLC).
-    smsConsent: z.boolean(),
-    marketingSmsConsent: z.boolean().default(false),
-    attribution: z.object({
-      utmSource: short,
-      utmMedium: short,
-      utmCampaign: short,
-      utmContent: short,
-      utmTerm: short,
-      referrer: z.string().max(2000),
-      landingPage: z.string().max(2000),
-    }),
-  })
-  .refine((d) => d.preferredContact !== "Text message" || d.smsConsent, {
-    path: ["smsConsent"],
-    message:
-      "To hear from us by text, check the text message box, or choose email or a phone call.",
-  });
+  notes: z.string().trim().max(3000),
+  budgetRange: choice(
+    budgetRanges,
+    "Choose a budget range or “I’m not sure yet.”",
+  ),
+  firstName: short.min(1, "Enter your first name."),
+  lastName: short.min(1, "Enter your last name."),
+  email: z.email("Enter a valid email address.").max(254),
+  phone: z
+    .string()
+    .trim()
+    .regex(/^[+()\d\s.-]+$/, "Enter a valid phone number.")
+    .refine((v) => {
+      const n = v.replace(/\D/g, "").length;
+      return n >= 7 && n <= 15;
+    }, "Enter a valid phone number."),
+  preferredContact: choice(contactMethods, "Choose a contact method."),
+  leadSource: short,
+  // Optional and unchecked by default: texting needs its own consent (A2P 10DLC).
+  // Nothing else on the form (contact method, submitting) grants SMS permission.
+  smsConsent: z.boolean(),
+  marketingSmsConsent: z.boolean().default(false),
+  attribution: z.object({
+    utmSource: short,
+    utmMedium: short,
+    utmCampaign: short,
+    utmContent: short,
+    utmTerm: short,
+    referrer: z.string().max(2000),
+    landingPage: z.string().max(2000),
+  }),
+});
 export type InquiryForm = z.input<typeof inquirySchema>;
-export type Draft = Omit<InquiryForm, "consent"> & { consent: boolean };
+export type Draft = InquiryForm;
 export const blankAttribution = {
   utmSource: "",
   utmMedium: "",
@@ -159,12 +150,21 @@ export const emptyDraft: Draft = {
   phone: "",
   preferredContact: "Email",
   leadSource: "",
-  consent: false,
   smsConsent: false,
   marketingSmsConsent: false,
   attribution: blankAttribution,
 };
+// Your Details comes first so the SMS opt-in is on the first screen of /inquire.
 export const stepFields: (keyof Draft)[][] = [
+  [
+    "firstName",
+    "lastName",
+    "email",
+    "phone",
+    "preferredContact",
+    "smsConsent",
+    "marketingSmsConsent",
+  ],
   [
     "eventType",
     "eventDate",
@@ -175,18 +175,7 @@ export const stepFields: (keyof Draft)[][] = [
     "environment",
   ],
   ["theme", "vibe", "colors", "serviceInterests", "inspirationLink", "notes"],
-  ["budgetRange"],
-  [
-    "firstName",
-    "lastName",
-    "email",
-    "phone",
-    "preferredContact",
-    "leadSource",
-    "smsConsent",
-    "marketingSmsConsent",
-    "consent",
-  ],
+  ["budgetRange", "leadSource"],
 ];
 export interface Inquiry {
   id: string;
