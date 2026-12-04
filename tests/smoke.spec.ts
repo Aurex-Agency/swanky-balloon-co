@@ -153,6 +153,20 @@ test("guided inquiry validates, saves, reviews and submits", async ({
   page,
 }, testInfo) => {
   await page.goto("/inquire?utm_source=instagram&utm_campaign=party");
+  // Your Details is step 1, so the SMS opt-in is on the first screen.
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(page.locator(".error-summary")).toContainText(
+    "Enter your first name",
+  );
+  await page.getByLabel("First name", { exact: true }).fill("Demo");
+  await page.getByLabel("Last name", { exact: true }).fill("Inquiry");
+  await page.getByLabel("Email", { exact: true }).fill("demo@example.com");
+  await page.getByLabel("Mobile phone", { exact: true }).fill("6155550100");
+  // Texting needs its own optional, unchecked consent (A2P 10DLC).
+  const sms = page.getByRole("checkbox", { name: /Text me about my inquiry/ });
+  await expect(sms).not.toBeChecked();
+  await sms.check();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(page.locator(".error-summary")).toContainText(
     "Choose an event type",
@@ -169,24 +183,8 @@ test("guided inquiry validates, saves, reviews and submits", async ({
   await page.getByLabel("$1,000–$2,500", { exact: true }).check();
   await page.reload();
   await expect(page.getByLabel("$1,000–$2,500", { exact: true })).toBeChecked();
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await page.getByLabel("First name", { exact: true }).fill("Demo");
-  await page.getByLabel("Last name", { exact: true }).fill("Inquiry");
-  await page.getByLabel("Email", { exact: true }).fill("demo@example.com");
-  await page.getByLabel("Mobile phone", { exact: true }).fill("6155550100");
   await expect(page.locator(".inquiry-summary")).toContainText("Birthday");
-  await page.getByRole("checkbox", { name: /I agree that Swanky/ }).check();
-  // Texting needs its own optional, unchecked consent (A2P 10DLC).
-  const sms = page.getByRole("checkbox", { name: /Text me about my inquiry/ });
-  await expect(sms).not.toBeChecked();
-  await page
-    .getByLabel("Best way to reach you", { exact: true })
-    .selectOption("Text message");
-  await page.getByRole("button", { name: "Send My Inquiry" }).click();
-  await expect(page.locator(".error-summary")).toContainText(
-    "check the text message box",
-  );
-  await sms.check();
+  await expect(page.locator(".inquiry-summary")).toContainText("Inquiry texts");
   await page.screenshot({
     path: `test-results/inquiry-${testInfo.project.name}.png`,
     fullPage: true,
@@ -198,18 +196,24 @@ test("guided inquiry validates, saves, reviews and submits", async ({
   const request = await requestPromise;
   expect(request.postDataJSON().attribution.utmSource).toBe("instagram");
   expect(request.postDataJSON().smsConsent).toBe(true);
+  expect(request.postDataJSON().marketingSmsConsent).toBe(false);
   await expect(page).toHaveURL(/\/thank-you\?demo=true/);
   await expect(page.getByRole("status")).toContainText("not sent to Swanky");
   await expect(page.locator(".confirmation-board")).toContainText(
     "Birthday in Nashville",
   );
   expect(
-    await page.evaluate(() => localStorage.getItem("swanky-inquiry-v2")),
+    await page.evaluate(() => localStorage.getItem("swanky-inquiry-v3")),
   ).toBeNull();
 });
 
 test("past dates rejected by server and client", async ({ page, request }) => {
   await page.goto("/inquire");
+  await page.getByLabel("First name", { exact: true }).fill("Demo");
+  await page.getByLabel("Last name", { exact: true }).fill("Inquiry");
+  await page.getByLabel("Email", { exact: true }).fill("demo@example.com");
+  await page.getByLabel("Mobile phone", { exact: true }).fill("6155550100");
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.getByLabel("What are we celebrating?").selectOption("Birthday");
   await page.getByLabel("Event date", { exact: true }).fill("2020-01-01");
   await page.getByLabel("Venue city").fill("Nashville");

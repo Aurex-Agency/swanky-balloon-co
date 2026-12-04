@@ -18,6 +18,7 @@ import {
   swatches,
 } from "@/data/swanky";
 import {
+  contactMethods,
   emptyDraft,
   inquirySchema,
   stepFields,
@@ -26,14 +27,21 @@ import {
 } from "@/lib/inquiry";
 import { BalloonTrio } from "../brand/balloon-trio";
 import { PalettePicker } from "../brand/palette-picker";
-const titles = ["The Event", "The Vision", "The Investment", "Your Details"];
+const titles = ["Your Details", "The Event", "The Vision", "The Investment"];
 const subtitles = [
-  "First, the occasion.",
+  "First, how to reach you.",
+  "Now, the occasion.",
   "The colors. The details. The feeling.",
   "A comfortable place to begin.",
-  "A few details, then we’ll be in touch.",
 ];
-const storageKey = "swanky-inquiry-v2";
+const storageKey = "swanky-inquiry-v3";
+// v2 drafts used the old step order (details last).
+const legacyStorageKey = "swanky-inquiry-v2";
+const draftLifetime = 7 * 86400000;
+const smsVersions = {
+  sms: legal.smsDisclosureVersion,
+  marketing: legal.marketingSmsDisclosureVersion,
+};
 // Opens in a new tab so reading the policy never interrupts the inquiry.
 function LegalLink({ href, children }: { href: string; children: string }) {
   return (
@@ -43,14 +51,10 @@ function LegalLink({ href, children }: { href: string; children: string }) {
     </a>
   );
 }
-export function InquiryPlanner({
-  startAtDetails = false,
-}: {
-  startAtDetails?: boolean;
-}) {
+export function InquiryPlanner() {
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [ready, setReady] = useState(false);
-  const [step, setStep] = useState(startAtDetails ? 3 : 0);
+  const [step, setStep] = useState(0);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
@@ -61,21 +65,38 @@ export function InquiryPlanner({
   const router = useRouter();
   useEffect(() => {
     let initial = { ...emptyDraft };
-    let initialStep = startAtDetails ? 3 : 0;
+    let initialStep = 0;
     try {
       const stored = JSON.parse(localStorage.getItem(storageKey) || "null");
-      if (stored && Date.now() - stored.savedAt < 7 * 86400000) {
-        // A saved draft is not a fresh opt-in to the disclosure shown today.
+      const legacy = JSON.parse(
+        localStorage.getItem(legacyStorageKey) || "null",
+      );
+      if (stored && Date.now() - stored.savedAt < draftLifetime) {
+        // A box stays checked only if it was checked against today's disclosure.
+        const versions = stored.smsVersions || {};
         initial = {
           ...initial,
           ...stored.draft,
+          smsConsent:
+            !!stored.draft?.smsConsent && versions.sms === smsVersions.sms,
+          marketingSmsConsent:
+            !!stored.draft?.marketingSmsConsent &&
+            versions.marketing === smsVersions.marketing,
+        };
+        initialStep = Math.min(3, Math.max(0, stored.step || 0));
+      } else if (legacy && Date.now() - legacy.savedAt < draftLifetime) {
+        // Keep older answers, but start at Your Details for fresh SMS choices.
+        const { consent: _consent, ...draft } = legacy.draft || {};
+        void _consent;
+        initial = {
+          ...initial,
+          ...draft,
           smsConsent: false,
           marketingSmsConsent: false,
         };
-        initialStep = startAtDetails
-          ? 3
-          : Math.min(3, Math.max(0, stored.step || 0));
       }
+      if (!contactMethods.includes(initial.preferredContact))
+        initial.preferredContact = "Email";
       const attribution = JSON.parse(
         sessionStorage.getItem("swanky-attribution") || "null",
       );
@@ -103,14 +124,15 @@ export function InquiryPlanner({
       setStep(initialStep);
       setReady(true);
     });
-  }, [startAtDetails]);
+  }, []);
   useEffect(() => {
     if (!ready) return;
     try {
       localStorage.setItem(
         storageKey,
-        JSON.stringify({ draft, step, savedAt: Date.now() }),
+        JSON.stringify({ draft, step, savedAt: Date.now(), smsVersions }),
       );
+      localStorage.removeItem(legacyStorageKey);
     } catch {
       queueMicrotask(() => setSaved(false));
     }
@@ -274,6 +296,13 @@ export function InquiryPlanner({
       </div>
     );
   }
+  const textChoices =
+    [
+      draft.smsConsent && "Inquiry texts",
+      draft.marketingSmsConsent && "Offers and inspiration",
+    ]
+      .filter(Boolean)
+      .join(" and ") || "None. We’ll reply by email or phone call.";
   return (
     <div className="planner-layout">
       <aside className="planner-aside">
@@ -282,14 +311,6 @@ export function InquiryPlanner({
           Tell us what <em>you’re celebrating.</em>
         </h1>
         <p>{copy.planner.description}</p>
-        <p className="planner-help">
-          Text updates are optional. Choose inquiry texts, offers, both or
-          neither in step 4, Your Details.{" "}
-          <a href="#text-message-choices">
-            Read about your text message choices
-          </a>
-          .
-        </p>
         <div className="planner-board">
           <span className="label">Your celebration, taking shape</span>
           <BalloonTrio colors={draft.colors} />
@@ -341,6 +362,71 @@ export function InquiryPlanner({
             {step === 0 && (
               <>
                 <div className="form-grid">
+                  {field("firstName", "First name")}
+                  {field("lastName", "Last name")}
+                  {field("email", "Email", "email")}
+                  {field("phone", "Mobile phone", "tel")}
+                  {select(
+                    "preferredContact",
+                    "Best way to reach you",
+                    contactMethods,
+                    false,
+                  )}
+                </div>
+                {/* A2P 10DLC: each SMS box is optional, unchecked and covers texts only.
+                    Nothing else on this form is bundled with it. */}
+                <fieldset className="sms-choices">
+                  <legend>Text messages</legend>
+                  <label className="consent sms-consent">
+                    <input
+                      type="checkbox"
+                      id="smsConsent"
+                      name="smsConsent"
+                      checked={draft.smsConsent}
+                      onChange={(e) => update("smsConsent", e.target.checked)}
+                      aria-describedby="sms-choices-note"
+                    />
+                    <span>
+                      <strong>Text me about my inquiry (optional).</strong>{" "}
+                      {legal.smsDisclosure}
+                    </span>
+                  </label>
+                  <label className="consent marketing-sms-consent">
+                    <input
+                      type="checkbox"
+                      id="marketingSmsConsent"
+                      name="marketingSmsConsent"
+                      checked={draft.marketingSmsConsent ?? false}
+                      onChange={(e) =>
+                        update("marketingSmsConsent", e.target.checked)
+                      }
+                      aria-describedby="sms-choices-note"
+                    />
+                    <span>
+                      <strong>
+                        Send me offers and inspiration (optional).
+                      </strong>{" "}
+                      {legal.marketingSmsDisclosure}
+                    </span>
+                  </label>
+                  <p id="sms-choices-note" className="form-note">
+                    Both boxes are optional and start unchecked. Leave them
+                    unchecked and we’ll reply by email or phone call. You must
+                    be 18 or older to sign up for texts.
+                  </p>
+                  <p className="sms-links">
+                    <LegalLink href="/privacy">Privacy Policy</LegalLink>
+                    <span aria-hidden="true"> · </span>
+                    <LegalLink href="/terms#text-messages">
+                      Text Message Terms
+                    </LegalLink>
+                  </p>
+                </fieldset>
+              </>
+            )}
+            {step === 1 && (
+              <>
+                <div className="form-grid">
                   {select("eventType", "What are we celebrating?", eventTypes)}
                   {field("eventDate", "Event date", "date")}
                   {field("eventTime", "Approximate start time", "time", true)}
@@ -360,7 +446,7 @@ export function InquiryPlanner({
                 </p>
               </>
             )}
-            {step === 1 && (
+            {step === 2 && (
               <>
                 <div className="form-field">
                   <label htmlFor="theme">
@@ -443,7 +529,7 @@ export function InquiryPlanner({
                 </div>
               </>
             )}
-            {step === 2 && (
+            {step === 3 && (
               <>
                 <p className="step-description">
                   An approximate budget helps us recommend a direction that
@@ -475,70 +561,11 @@ export function InquiryPlanner({
                   These are planning ranges, not a price list. Every proposal is
                   based on the design, space and services for your event.
                 </p>
-              </>
-            )}
-            {step === 3 && (
-              <>
-                <div className="form-grid">
-                  {field("firstName", "First name")}
-                  {field("lastName", "Last name")}
-                  {field("email", "Email", "email")}
-                  {field("phone", "Mobile phone", "tel")}
-                  {select(
-                    "preferredContact",
-                    "Best way to reach you",
-                    ["Email", "Phone call", "Text message"],
-                    false,
-                  )}
-                  {field(
-                    "leadSource",
-                    "How did you hear about us?",
-                    "text",
-                    true,
-                  )}
-                </div>
-                <label className="consent sms-consent">
-                  <input
-                    type="checkbox"
-                    id="smsConsent"
-                    checked={draft.smsConsent}
-                    onChange={(e) => update("smsConsent", e.target.checked)}
-                    aria-invalid={!!errors.smsConsent}
-                    aria-describedby="sms-consent-note"
-                  />
-                  <span>
-                    <strong>Text me about my inquiry (optional).</strong>{" "}
-                    {legal.smsDisclosure} See our{" "}
-                    <LegalLink href="/privacy">Privacy Policy</LegalLink> and{" "}
-                    <LegalLink href="/terms">Terms</LegalLink>.
-                  </span>
-                </label>
-                <label className="consent marketing-sms-consent">
-                  <input
-                    type="checkbox"
-                    id="marketingSmsConsent"
-                    checked={draft.marketingSmsConsent ?? false}
-                    onChange={(e) =>
-                      update("marketingSmsConsent", e.target.checked)
-                    }
-                  />
-                  <span>
-                    <strong>Send me offers and inspiration (optional).</strong>{" "}
-                    {legal.marketingSmsDisclosure} See our{" "}
-                    <LegalLink href="/privacy">Privacy Policy</LegalLink> and{" "}
-                    <LegalLink href="/terms">Terms</LegalLink>.
-                  </span>
-                </label>
-                <p id="sms-consent-note" className="form-note">
-                  By selecting either text message checkbox, you confirm you are
-                  at least 18 years old. Leave the inquiry text box unchecked
-                  and we’ll reach you about your inquiry by email or phone call
-                  instead. Both text message choices are optional. If you reopen
-                  a saved draft, please select your text message choices again
-                  before submitting.
-                </p>
-                {errors.smsConsent && (
-                  <p className="field-error">{errors.smsConsent}</p>
+                {field(
+                  "leadSource",
+                  "How did you hear about us?",
+                  "text",
+                  true,
                 )}
                 <div className="inquiry-summary">
                   <span className="label">Your celebration at a glance</span>
@@ -586,8 +613,15 @@ export function InquiryPlanner({
                       <dd>{draft.serviceInterests.join(", ")}</dd>
                     </div>
                     <div>
-                      <dt>The investment</dt>
-                      <dd>{draft.budgetRange}</dd>
+                      <dt>You</dt>
+                      <dd>
+                        {draft.firstName} {draft.lastName} · {draft.email} ·{" "}
+                        {draft.phone}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Text messages</dt>
+                      <dd>{textChoices}</dd>
                     </div>
                     {draft.inspirationLink && (
                       <div>
@@ -602,33 +636,23 @@ export function InquiryPlanner({
                       </div>
                     )}
                   </dl>
-                  <button
-                    type="button"
-                    className="text-link"
-                    onClick={() => changeStep(0)}
-                  >
-                    Edit event details <ArrowUpRight size={14} />
-                  </button>
+                  <div className="summary-edits">
+                    <button
+                      type="button"
+                      className="text-link"
+                      onClick={() => changeStep(0)}
+                    >
+                      Edit your details <ArrowUpRight size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      className="text-link"
+                      onClick={() => changeStep(1)}
+                    >
+                      Edit event details <ArrowUpRight size={14} />
+                    </button>
+                  </div>
                 </div>
-                <label className="consent">
-                  <input
-                    type="checkbox"
-                    id="consent"
-                    checked={draft.consent}
-                    onChange={(e) => update("consent", e.target.checked)}
-                    aria-invalid={!!errors.consent}
-                  />
-                  <span>
-                    I agree that Swanky Balloon Co. may contact me about this
-                    inquiry by email or phone call, and I have read the{" "}
-                    <LegalLink href="/privacy">Privacy Policy</LegalLink> and{" "}
-                    <LegalLink href="/terms">Terms</LegalLink>. This is not
-                    consent to marketing.
-                  </span>
-                </label>
-                {errors.consent && (
-                  <p className="field-error">{errors.consent}</p>
-                )}
                 {process.env.NEXT_PUBLIC_DEMO_MODE === "true" && (
                   <p className="form-note">
                     Concept preview. With no live connection configured,
